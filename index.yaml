@@ -6200,6 +6200,23 @@ entries:
     version: 1.0.0
   rustfs:
   - apiVersion: v2
+    appVersion: 1.0.7
+    created: "2026-11-30T06:29:25.148834359Z"
+    description: RustFS S3-compatible object storage per organization, as a RustFS
+      Operator Tenant
+    digest: 6ca7c9b242c58d4c4ee8f70534612789b1082a50f293458380f52b2633a3d463
+    keywords:
+    - rustfs
+    - s3
+    - object-storage
+    maintainers:
+    - name: GDM
+    name: rustfs
+    type: application
+    urls:
+    - https://github.com/gdmkonsult/helm-charts/releases/download/rustfs-0.4.0/rustfs-0.4.0.tgz
+    version: 0.4.0
+  - apiVersion: v2
     appVersion: 1.0.6
     created: "2026-11-16T06:31:00.343967368Z"
     description: RustFS S3-compatible object storage per organization, as a RustFS
@@ -6445,4 +6462,4 @@ entries:
     urls:
     - https://github.com/gdmkonsult/helm-charts/releases/download/switchyard-0.1.0/switchyard-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-27T12:03:49.902615213Z"
+generated: "2026-11-30T06:29:25.149296334Z"
