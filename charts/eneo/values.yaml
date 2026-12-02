@@ -73,6 +73,9 @@ frontend:
     type: ClusterIP
     port: 3000
     targetPort: 3000
+  # Extra env vars for the frontend container (list of Kubernetes env entries).
+  # Example: [{name: NODE_OPTIONS, value: "--unhandled-rejections=warn-with-error"}]
+  extraEnv: []
   resources:
     limits:
       cpu: "2"
