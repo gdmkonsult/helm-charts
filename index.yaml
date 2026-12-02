@@ -3,6 +3,23 @@ entries:
   eneo:
   - apiVersion: v2
     appVersion: 2.3.3
+    created: "2026-12-02T11:34:24.226296989Z"
+    description: A Helm chart for eneo application
+    digest: 957ff3aac794b1865e10171a720e7922ee412f788832ad68295b396468f66a59
+    keywords:
+    - eneo
+    - ai
+    - backend
+    - frontend
+    maintainers:
+    - name: GDM
+    name: eneo
+    type: application
+    urls:
+    - https://github.com/gdmkonsult/helm-charts/releases/download/eneo-1.0.224/eneo-1.0.224.tgz
+    version: 1.0.224
+  - apiVersion: v2
+    appVersion: 2.3.3
     created: "2026-11-26T12:20:45.492008561Z"
     description: A Helm chart for eneo application
     digest: 57e835b2a0bde3ca0f4257c61c04b51e6c894455571695927d0de99d9bed9b41
@@ -6494,4 +6511,4 @@ entries:
     urls:
     - https://github.com/gdmkonsult/helm-charts/releases/download/switchyard-0.1.0/switchyard-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-01T12:04:50.507549246Z"
+generated: "2026-12-02T11:34:24.226779673Z"
