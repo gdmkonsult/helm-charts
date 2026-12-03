@@ -20,7 +20,12 @@ spec:
       {{- include "n8n.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: main
   strategy:
-    type: Recreate
+    # Surge first: Recreate caused a multi-minute outage on upgrade (the old
+    # pod drains on a 300s grace period before the new one is even created).
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:

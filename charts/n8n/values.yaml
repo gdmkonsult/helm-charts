@@ -127,8 +127,10 @@ files:
   persistence:
     enabled: false
     size: 5Gi
-    # Empty = cluster default StorageClass (fa-rwx on gdm-rke2-ai-services).
-    storageClass: ""
+    # RWX-capable StorageClass is required (the PVC uses ReadWriteMany).
+    # On gdm-rke2-ai-services the cluster default (fa-rwx) is RWO-only and
+    # fails provisioning, so default to the NFS class explicitly.
+    storageClass: "gdm-ai-nfs"
 
 # n8n configuration
 config:
