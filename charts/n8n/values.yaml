@@ -119,6 +119,17 @@ authProxy:
   # Example: "^/webhook/(external-.*)$"
   skipAuthRegex: ""
 
+# Optional filespace: PVC mounted at /files, used by n8n's Read/Write Files
+# nodes. When enabled, N8N_RESTRICT_FILE_ACCESS_TO=/files is set, which both
+# unlocks the filesystem-based file nodes and confines them to the mount.
+# NOTE: disabling this after it has been enabled DELETES the PVC (and its data).
+files:
+  persistence:
+    enabled: false
+    size: 5Gi
+    # Empty = cluster default StorageClass (fa-rwx on gdm-rke2-ai-services).
+    storageClass: ""
+
 # n8n configuration
 config:
   timezone: "Europe/Stockholm"

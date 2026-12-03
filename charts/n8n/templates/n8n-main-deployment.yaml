@@ -105,6 +105,10 @@ spec:
               value: {{ .Values.config.payloadSizeMax | quote }}
             - name: N8N_DEFAULT_BINARY_DATA_MODE
               value: {{ .Values.config.defaultBinaryDataMode | quote }}
+            {{- if .Values.files.persistence.enabled }}
+            - name: N8N_RESTRICT_FILE_ACCESS_TO
+              value: /files
+            {{- end }}
             {{- if .Values.config.executionsPruning.enabled }}
             - name: EXECUTIONS_DATA_PRUNE
               value: "true"
@@ -171,6 +175,11 @@ spec:
             periodSeconds: 5
           resources:
             {{- toYaml (.Values.main.resources | default $profile.main.resources) | nindent 12 }}
+          {{- if .Values.files.persistence.enabled }}
+          volumeMounts:
+            - name: files-data
+              mountPath: /files
+          {{- end }}
         {{- if and .Values.runner.enabled .Values.config.runners.enabled }}
         - name: n8n-runner
           image: {{ include "n8n.runnerImage" . }}
@@ -262,11 +271,18 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if $needsSetupScripts }}
+      {{- if or $needsSetupScripts .Values.files.persistence.enabled }}
       volumes:
+        {{- if $needsSetupScripts }}
         - name: setup-scripts
           configMap:
             name: {{ include "n8n.fullname" . }}-files
             defaultMode: 0755
+        {{- end }}
+        {{- if .Values.files.persistence.enabled }}
+        - name: files-data
+          persistentVolumeClaim:
+            claimName: {{ include "n8n.fullname" . }}-files-data
+        {{- end }}
       {{- end }}
 {{- end }}
