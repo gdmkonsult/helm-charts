@@ -131,6 +131,10 @@ files:
     # On gdm-rke2-ai-services the cluster default (fa-rwx) is RWO-only and
     # fails provisioning, so default to the NFS class explicitly.
     storageClass: "gdm-ai-nfs"
+    # Group ownership granted to the mount via pod fsGroup. The n8n image runs
+    # as uid/gid 1000 (node); without this the root-owned volume is read-only
+    # for n8n and Write File to Disk fails with "Access to the file is not allowed."
+    fsGroup: 1000
 
 # n8n configuration
 config:

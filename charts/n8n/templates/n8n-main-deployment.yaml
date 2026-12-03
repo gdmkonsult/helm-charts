@@ -36,6 +36,12 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if .Values.files.persistence.enabled }}
+      # The files PVC is provisioned root-owned; fsGroup makes kubelet grant the
+      # volume's group write access so the unprivileged n8n user can write there.
+      securityContext:
+        fsGroup: {{ int .Values.files.persistence.fsGroup }}
+      {{- end }}
       initContainers:
         - name: wait-for-db
           image: busybox:1.37
