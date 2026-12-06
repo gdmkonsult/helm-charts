@@ -18,6 +18,10 @@ spec:
       labels:
         {{- include "n8n.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: auth-proxy
+      annotations:
+        # Generated values are stable via Secret lookup. Hash an explicit value so
+        # changing it in values.yaml rolls the proxy and invalidates old cookies.
+        checksum/cookie-secret: {{ .Values.authProxy.cookieSecret | default "generated" | sha256sum }}
     spec:
       containers:
         - name: oauth2-proxy
@@ -30,7 +34,7 @@ spec:
             - --oidc-issuer-url={{ .Values.authProxy.oidc.issuerUrl }}
             - --client-id={{ .Values.authProxy.oidc.clientId }}
             - --client-secret={{ .Values.authProxy.oidc.clientSecret }}
-            - --cookie-secret={{ .Values.authProxy.cookieSecret | default (randAlphaNum 32) }}
+            - --cookie-secret=$(AUTH_PROXY_COOKIE_SECRET)
             - --cookie-secure=true
             - --cookie-domain={{ .Values.global.domain }}
             - --email-domain={{ .Values.authProxy.allowedEmailDomain | default "*" }}
@@ -41,6 +45,12 @@ spec:
             {{- if .Values.authProxy.skipAuthRegex }}
             - --skip-auth-regex={{ .Values.authProxy.skipAuthRegex }}
             {{- end }}
+          env:
+            - name: AUTH_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "n8n.fullname" . }}-secrets
+                  key: AUTH_PROXY_COOKIE_SECRET
           ports:
             - name: http
               containerPort: 4180

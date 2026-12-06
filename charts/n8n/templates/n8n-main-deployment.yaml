@@ -78,7 +78,7 @@ spec:
             - name: GENERIC_TIMEZONE
               value: {{ .Values.config.timezone | quote }}
             - name: NODE_OPTIONS
-              value: {{ .Values.config.nodeOptions | quote }}
+              value: {{ include "n8n.nodeOptions" (dict "limit" ((.Values.main.resources | default $profile.main.resources).limits.memory | default "") "value" .Values.config.nodeOptions) | quote }}
             - name: NODE_FUNCTION_ALLOW_EXTERNAL
               value: {{ .Values.config.nodeFunctionAllowExternal | quote }}
             - name: WEBHOOK_URL

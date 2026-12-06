@@ -79,6 +79,24 @@ Generate runner token if not set, but preserve existing value on upgrade
 {{- end -}}
 
 {{/*
+Generate the oauth2-proxy cookie secret if not set, but preserve the existing
+value on upgrade. The auth-proxy pod checksum changes with this value, and
+oauth2-proxy invalidates every session cookie when it changes, so generating
+a fresh value on every render would sign out every logged-in user on upgrade.
+*/}}
+{{- define "n8n.generateCookieSecret" -}}
+{{- $secretName := printf "%s-secrets" (include "n8n.fullname" .context) -}}
+{{- $secret := lookup "v1" "Secret" .context.Release.Namespace $secretName -}}
+{{- if .value -}}
+{{- .value }}
+{{- else if and $secret (hasKey $secret.data "AUTH_PROXY_COOKIE_SECRET") -}}
+{{- index $secret.data "AUTH_PROXY_COOKIE_SECRET" | b64dec -}}
+{{- else -}}
+{{ randAlphaNum 32 }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Generate workflow database password if not set, but preserve existing value on
 upgrade. Unlike the helpers above, tolerate an existing secret that predates
 this key (first upgrade to a chart version with workflow database support).
@@ -318,6 +336,51 @@ Get the active size profile
 {{- fail (printf "Invalid size '%s'. Must be one of: standard, premium, premium-plus" $size) -}}
 {{- end -}}
 {{- index $profiles $size | toYaml -}}
+{{- end -}}
+
+{{/*
+Resolve NODE_OPTIONS so the V8 heap cap stays inside the container's memory
+limit. An explicit --max-old-space-size overrides V8's own cgroup detection, so
+a cap larger than the limit gets the process OOM-killed by the kernel instead
+of V8 applying back-pressure. Leave headroom for the non-heap parts of the
+process (native buffers, the Node runtime itself): 512 MiB when possible,
+otherwise 25% for smaller limits.
+
+Usage: include "n8n.nodeOptions" (dict "limit" $limit "value" .Values.config.nodeOptions)
+*/}}
+{{- define "n8n.nodeOptions" -}}
+{{- $limit := toString (.limit | default "") -}}
+{{- $mb := 0 -}}
+{{- if hasSuffix "Gi" $limit -}}
+{{- $mb = mul (int (trimSuffix "Gi" $limit)) 1024 -}}
+{{- else if hasSuffix "Mi" $limit -}}
+{{- $mb = int (trimSuffix "Mi" $limit) -}}
+{{- else if hasSuffix "G" $limit -}}
+{{- $mb = mul (int (trimSuffix "G" $limit)) 1000 -}}
+{{- else if hasSuffix "M" $limit -}}
+{{- $mb = int (trimSuffix "M" $limit) -}}
+{{- end -}}
+{{- if gt $mb 0 -}}
+{{- $heap := 0 -}}
+{{- if gt $mb 512 -}}
+{{- $heap = sub $mb 512 -}}
+{{- else -}}
+{{- $heap = div (mul $mb 3) 4 -}}
+{{- end -}}
+{{- $existing := regexFind "--max-old-space-size=[0-9]+" .value -}}
+{{- if $existing -}}
+{{- $configured := int (regexReplaceAll "[^0-9]" $existing "") -}}
+{{- if gt $configured $heap -}}
+{{- regexReplaceAll $existing .value (printf "--max-old-space-size=%d" $heap) -}}
+{{- else -}}
+{{- .value -}}
+{{- end -}}
+{{- else -}}
+{{- printf "%s --max-old-space-size=%d" (.value | trim) $heap | trim -}}
+{{- end -}}
+{{- else -}}
+{{- .value -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
