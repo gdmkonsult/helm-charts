@@ -113,6 +113,7 @@ authProxy:
     issuerUrl: ""
     clientId: ""
     clientSecret: ""
+  # Leave blank to generate once and reuse from the release Secret on upgrades.
   cookieSecret: ""
   allowedEmailDomain: "*"
   # Regex to skip authentication for specific paths (e.g. external webhooks) if desired
@@ -139,7 +140,10 @@ files:
 # n8n configuration
 config:
   timezone: "Europe/Stockholm"
-  nodeOptions: "--max-old-space-size=8196"
+  # Extra Node.js flags. The chart derives --max-old-space-size from the
+  # rendered container limit when it is omitted, and clamps an explicit value
+  # that would exceed the limit.
+  nodeOptions: ""
   nodeFunctionAllowExternal: "*"
   logFormat: "json"
   payloadSizeMax: "512"
