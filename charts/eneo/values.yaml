@@ -233,6 +233,7 @@ redis:
   resources:
     limits:
       cpu: "2"
+      memory: 512Mi
     requests:
       cpu: "100m"
       memory: 128Mi
@@ -335,6 +336,14 @@ oidc:
   # Eneo 2.2+: SSO auto account creation (JIT) is refused unless the user's e-mail domain is listed.
   # The check also applies to existing users, so list every domain your users log in with.
   allowedDomains: []
+
+# GDM model provisioning, consumed by files/gdm.py through the gdm.json ConfigMap key.
+# Declared here so the template never renders a bare `null` — gdm.py parses the
+# file at module scope and calls .get() on the result, which raises on None.
+gdmModels:
+  enabled: false
+  apiKey: ""
+  mcpEnabled: true
 
 # ConfigMap data§
 config:
