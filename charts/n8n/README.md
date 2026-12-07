@@ -48,6 +48,9 @@ helm install n8n ./charts/n8n \
 | `postgres.workflowUser` | Login role owning the workflow database | `n8n_workflow` |
 | `postgres.workflowPassword` | Workflow role password (auto-generated if empty) | `""` |
 | `postgres.storage.size` | PostgreSQL storage size | `20Gi` |
+| `files.persistence.enabled` | Mount a PVC at `/files` and unlock n8n's filesystem file nodes (`N8N_RESTRICT_FILE_ACCESS_TO=/files`). Shared RWX between main and workers. Disabling after enable deletes the PVC and its data. | `false` |
+| `files.persistence.size` | Filespace PVC size | `5Gi` |
+| `files.persistence.storageClass` | StorageClass (empty = cluster default) | `""` |
 | `ingress.enabled` | Enable ingress | `true` |
 | `ingress.className` | Ingress class name | `traefik` |
 | `ingress.tls.enabled` | Enable TLS | `true` |

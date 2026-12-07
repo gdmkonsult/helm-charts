@@ -96,6 +96,9 @@ spec:
             secretKeyRef:
               name: {{ include "eneo.fullname" . }}-postgres-app
               key: dbname
+        {{- with .Values.frontend.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         envFrom:
         - configMapRef:
             name: {{ include "eneo.fullname" . }}-config

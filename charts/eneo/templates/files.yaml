@@ -14,4 +14,4 @@ data:
   oidc.json: |
 {{ .Values.oidc | toJson | indent 4 }}
   gdm.json: |
-{{ .Values.gdmModels | toJson | indent 4 }}
+{{ .Values.gdmModels | default dict | toJson | indent 4 }}

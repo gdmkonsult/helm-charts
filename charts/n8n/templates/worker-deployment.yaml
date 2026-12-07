@@ -62,7 +62,7 @@ spec:
             - name: GENERIC_TIMEZONE
               value: {{ .Values.config.timezone | quote }}
             - name: NODE_OPTIONS
-              value: {{ .Values.config.nodeOptions | quote }}
+              value: {{ include "n8n.nodeOptions" (dict "limit" ((.Values.worker.resources | default $profile.worker.resources).limits.memory | default "") "value" .Values.config.nodeOptions) | quote }}
             - name: NODE_FUNCTION_ALLOW_EXTERNAL
               value: {{ .Values.config.nodeFunctionAllowExternal | quote }}
             - name: N8N_LOG_FORMAT
@@ -94,6 +94,10 @@ spec:
                   key: N8N_ENCRYPTION_KEY
             - name: N8N_DEFAULT_BINARY_DATA_MODE
               value: {{ .Values.config.defaultBinaryDataMode | quote }}
+            {{- if .Values.files.persistence.enabled }}
+            - name: N8N_RESTRICT_FILE_ACCESS_TO
+              value: /files
+            {{- end }}
             {{- if .Values.config.executionsPruning.enabled }}
             - name: EXECUTIONS_DATA_PRUNE
               value: "true"
@@ -130,6 +134,11 @@ spec:
             {{- end }}
           resources:
             {{- toYaml (.Values.worker.resources | default $profile.worker.resources) | nindent 12 }}
+          {{- if .Values.files.persistence.enabled }}
+          volumeMounts:
+            - name: files-data
+              mountPath: /files
+          {{- end }}
         {{- if and .Values.runner.enabled .Values.config.runners.enabled }}
         - name: n8n-runner
           image: {{ include "n8n.runnerImage" . }}
@@ -165,5 +174,11 @@ spec:
       {{- with .Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.files.persistence.enabled }}
+      volumes:
+        - name: files-data
+          persistentVolumeClaim:
+            claimName: {{ include "n8n.fullname" . }}-files-data
       {{- end }}
 {{- end }}

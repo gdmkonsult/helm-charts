@@ -1,0 +1,19 @@
+{{- if .Values.files.persistence.enabled -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "n8n.fullname" . }}-files-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "n8n.labels" . | nindent 4 }}
+    app.kubernetes.io/component: files
+spec:
+  accessModes:
+    - ReadWriteMany
+  {{- if .Values.files.persistence.storageClass }}
+  storageClassName: {{ .Values.files.persistence.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.files.persistence.size }}
+{{- end }}

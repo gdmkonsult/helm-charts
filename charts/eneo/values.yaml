@@ -32,6 +32,11 @@ backend:
     type: ClusterIP
     port: 8000
     targetPort: 8000
+  livenessProbe:
+    # /api/healthz can stall well past 5s while the backend handles large
+    # chat/file requests; 5s caused restart storms on top of OOM kills.
+    timeoutSeconds: 10
+    failureThreshold: 3
   resources:
     limits:
       cpu: "2"
@@ -68,6 +73,9 @@ frontend:
     type: ClusterIP
     port: 3000
     targetPort: 3000
+  # Extra env vars for the frontend container (list of Kubernetes env entries).
+  # Example: [{name: NODE_OPTIONS, value: "--unhandled-rejections=warn-with-error"}]
+  extraEnv: []
   resources:
     limits:
       cpu: "2"
@@ -225,6 +233,7 @@ redis:
   resources:
     limits:
       cpu: "2"
+      memory: 512Mi
     requests:
       cpu: "100m"
       memory: 128Mi
@@ -328,6 +337,14 @@ oidc:
   # The check also applies to existing users, so list every domain your users log in with.
   allowedDomains: []
 
+# GDM model provisioning, consumed by files/gdm.py through the gdm.json ConfigMap key.
+# Declared here so the template never renders a bare `null` — gdm.py parses the
+# file at module scope and calls .get() on the result, which raises on None.
+gdmModels:
+  enabled: false
+  apiKey: ""
+  mcpEnabled: true
+
 # ConfigMap data§
 config:
   nodeEnv: "production"
@@ -399,6 +416,12 @@ config:
   # the chart's NetworkPolicy already restricts which pods can reach the
   # backend, and X-Forwarded-* only arrives through the ingress.
   forwardedAllowIps: "*"
+  # Audit-log export directory. Must live on a volume the tmp-cleanup CronJob
+  # never deletes: the shared-tmp cleanup removes top-level directories older
+  # than 48h, which deletes /tmp/exports (the image default) and breaks audit
+  # exports until the next backend restart. /app/data is the shared-data PVC,
+  # chowned to the backend user by the init container and never cleaned.
+  exportDir: "/app/data/exports"
 
 # Interactive tool views (MCP Apps, Eneo 2.3+): sandboxed HTML views for tool
 # results (interactive charts, query-result tables). Off by default; the tools

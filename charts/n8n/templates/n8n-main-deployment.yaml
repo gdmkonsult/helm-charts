@@ -20,7 +20,12 @@ spec:
       {{- include "n8n.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: main
   strategy:
-    type: Recreate
+    # Surge first: Recreate caused a multi-minute outage on upgrade (the old
+    # pod drains on a 300s grace period before the new one is even created).
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
@@ -30,6 +35,12 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.files.persistence.enabled }}
+      # The files PVC is provisioned root-owned; fsGroup makes kubelet grant the
+      # volume's group write access so the unprivileged n8n user can write there.
+      securityContext:
+        fsGroup: {{ int .Values.files.persistence.fsGroup }}
       {{- end }}
       initContainers:
         - name: wait-for-db
@@ -67,7 +78,7 @@ spec:
             - name: GENERIC_TIMEZONE
               value: {{ .Values.config.timezone | quote }}
             - name: NODE_OPTIONS
-              value: {{ .Values.config.nodeOptions | quote }}
+              value: {{ include "n8n.nodeOptions" (dict "limit" ((.Values.main.resources | default $profile.main.resources).limits.memory | default "") "value" .Values.config.nodeOptions) | quote }}
             - name: NODE_FUNCTION_ALLOW_EXTERNAL
               value: {{ .Values.config.nodeFunctionAllowExternal | quote }}
             - name: WEBHOOK_URL
@@ -105,6 +116,10 @@ spec:
               value: {{ .Values.config.payloadSizeMax | quote }}
             - name: N8N_DEFAULT_BINARY_DATA_MODE
               value: {{ .Values.config.defaultBinaryDataMode | quote }}
+            {{- if .Values.files.persistence.enabled }}
+            - name: N8N_RESTRICT_FILE_ACCESS_TO
+              value: /files
+            {{- end }}
             {{- if .Values.config.executionsPruning.enabled }}
             - name: EXECUTIONS_DATA_PRUNE
               value: "true"
@@ -171,6 +186,11 @@ spec:
             periodSeconds: 5
           resources:
             {{- toYaml (.Values.main.resources | default $profile.main.resources) | nindent 12 }}
+          {{- if .Values.files.persistence.enabled }}
+          volumeMounts:
+            - name: files-data
+              mountPath: /files
+          {{- end }}
         {{- if and .Values.runner.enabled .Values.config.runners.enabled }}
         - name: n8n-runner
           image: {{ include "n8n.runnerImage" . }}
@@ -262,11 +282,18 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if $needsSetupScripts }}
+      {{- if or $needsSetupScripts .Values.files.persistence.enabled }}
       volumes:
+        {{- if $needsSetupScripts }}
         - name: setup-scripts
           configMap:
             name: {{ include "n8n.fullname" . }}-files
             defaultMode: 0755
+        {{- end }}
+        {{- if .Values.files.persistence.enabled }}
+        - name: files-data
+          persistentVolumeClaim:
+            claimName: {{ include "n8n.fullname" . }}-files-data
+        {{- end }}
       {{- end }}
 {{- end }}
