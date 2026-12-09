@@ -113,6 +113,10 @@ backend:
     requests:
       cpu: "100m"
       memory: 256Mi
+  # Ingress only from this release's frontend (8080) and tool runtime (8081).
+  # Other pods in a shared namespace (other installs, Eneo) can't reach it.
+  networkPolicy:
+    enabled: true
 
 # GDM Runtime Tools (hej-tool-runtime): sandboxed calculation, table analysis,
 # charts and Word/PDF/Excel documents for modes with the "GDM Runtime Tools"

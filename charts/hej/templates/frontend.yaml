@@ -114,6 +114,11 @@ spec:
                 secretKeyRef:
                   name: {{ include "hej.fullname" . }}-secrets
                   key: SUPER_PASSWORD
+            - name: HEJ_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "hej.fullname" . }}-secrets
+                  key: HEJ_INTERNAL_SECRET
             - name: HEJ_OVERVIEW_PASSWORD
               valueFrom:
                 secretKeyRef:

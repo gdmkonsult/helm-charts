@@ -118,6 +118,11 @@ containers:
           secretKeyRef:
             name: {{ include "hej.fullname" . }}-secrets
             key: HEJ_OVERVIEW_PASSWORD
+      - name: HEJ_INTERNAL_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: {{ include "hej.fullname" . }}-secrets
+            key: HEJ_INTERNAL_SECRET
       {{- if .Values.toolRuntime.enabled }}
       - name: TOOL_RUNTIME_URL
         value: {{ printf "http://%s:%v/mcp" (include "hej.toolRuntimeHost" .) .Values.toolRuntime.service.port | quote }}
@@ -271,4 +276,45 @@ spec:
     {{- include "hej.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: backend
     hej.gdm.se/backend-rollout: {{ include "hej.backendRolloutToken" . | quote }}
+{{- if .Values.backend.networkPolicy.enabled }}
+---
+# The backend trusts its callers (owner header, internal routes), and several
+# releases share a namespace. Only this release's frontend may call the API,
+# and only this release's tool runtime may fetch signed runtime files.
+# Egress stays open: the backend needs MariaDB, Foundry, MCP and the web.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hej.fullname" . }}-backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hej.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "hej.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "hej.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: frontend
+      ports:
+        - port: 8080
+          protocol: TCP
+    {{- if .Values.toolRuntime.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "hej.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: tool-runtime
+      ports:
+        - port: {{ include "hej.backendRuntimeFilesPort" . }}
+          protocol: TCP
+    {{- end }}
+{{- end }}
 {{- end }}
