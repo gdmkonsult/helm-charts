@@ -3777,6 +3777,24 @@ entries:
     version: 1.0.0
   hej:
   - apiVersion: v2
+    appVersion: v8.6.9
+    created: "2026-12-09T11:58:01.79586281Z"
+    description: A Helm chart for Hej AI (gdm-openai + simoon-ui + MariaDB)
+    digest: 3311f29c1a343e5f7506378557af0659a1d0136cef9a303a1b00a929ebb33c15
+    keywords:
+    - hej
+    - ai
+    - chat
+    - assistant
+    - gdm
+    maintainers:
+    - name: GDM
+    name: hej
+    type: application
+    urls:
+    - https://github.com/gdmkonsult/helm-charts/releases/download/hej-0.8.53/hej-0.8.53.tgz
+    version: 0.8.53
+  - apiVersion: v2
     appVersion: v8.6.8
     created: "2026-12-04T12:00:41.492432909Z"
     description: A Helm chart for Hej AI (gdm-openai + simoon-ui + MariaDB)
@@ -6743,4 +6761,4 @@ entries:
     urls:
     - https://github.com/gdmkonsult/helm-charts/releases/download/switchyard-0.1.0/switchyard-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-09T10:14:20.992438078Z"
+generated: "2026-12-09T11:58:01.796379307Z"
