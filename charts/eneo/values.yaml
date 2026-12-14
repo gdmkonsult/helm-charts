@@ -344,6 +344,11 @@ gdmModels:
   enabled: false
   apiKey: ""
   mcpEnabled: true
+  # Set to true only when llmportal provisions a NEW instance. gdm.py then
+  # registers every model and MCP server the portal exposes. The default is
+  # false so existing installations keep the catalogue they were created with
+  # and are not back-filled when the chart is upgraded.
+  provisionCatalogue: false
 
 # ConfigMap data§
 config:
