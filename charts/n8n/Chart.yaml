@@ -2,8 +2,8 @@ apiVersion: v2
 name: n8n
 description: A Helm chart for n8n workflow automation
 type: application
-version: 1.0.90
-appVersion: "3.5.6"
+version: 1.0.91
+appVersion: "3.5.8"
 keywords:
   - n8n
   - automation
