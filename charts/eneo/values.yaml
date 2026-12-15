@@ -289,10 +289,11 @@ quotaSync:
   # headroom for TOAST, indexes, MVCC garbage and the WAL, so the database
   # cannot fill the volume before the quota stops the crawler.
   #
-  # The platform's volume resizer grows the volume at 70% usage, which is
-  # reached before the quota at 80% of the volume, so the disk grows first and
-  # the quota follows it.
-  volumeFraction: "0.8"
+  # The platform's volume resizer grows the volume at 90% usage, so the quota
+  # must sit below that: at 95% of the volume the resizer grows the disk
+  # first and the quota follows it. If the quota bound were lower than the
+  # resizer threshold, crawls would stop on a volume that still had room.
+  volumeFraction: "0.95"
   # How much the quota grows per run when it is the binding constraint.
   stepGib: 10
   # Set to "true" to only log what would change.
