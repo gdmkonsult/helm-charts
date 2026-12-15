@@ -58,8 +58,14 @@ PORTAL_MODELS = {
         },
         {
             "id": "flux2-klein-9b",
-            "types": ["image"],
+            # The portal lists it as text+image, so it arrives with the
+            # chatcompletion type too. Eneo serves it through its image
+            # capability, not as a chat model.
+            "types": ["chatcompletion", "image"],
         },
+        # Models that must not be registered in Eneo.
+        {"id": "gpt-oss-120b", "types": ["chatcompletion"]},
+        {"id": "qwen38-fnu", "types": ["chatcompletion"]},
         # Types Eneo cannot serve are skipped.
         {"id": "clef", "types": ["systemone"]},
         {"id": "sten-tts-1.7b", "types": ["speech"]},
@@ -126,14 +132,21 @@ def fake_get(url, **kwargs):
 gdm.requests.get = fake_get
 
 models = gdm.fetch_portal_models()
-assert_eq(len(models), 5, "usable model count")
+# The portal lists 8 models; flux2-klein-9b, gpt-oss-120b and qwen38-fnu are
+# excluded, and clef/sten-tts-1.7b have types Eneo cannot serve.
+assert_eq(len(models), 4, "usable model count")
+
+excluded = {m["name"] for m in models}
+assert "flux2-klein-9b" not in excluded, "flux2 is not a chat model"
+assert "gpt-oss-120b" not in excluded, "gpt-oss-120b is retired"
+assert "qwen38-fnu" not in excluded, "qwen38-fnu is not offered"
 
 payloads = gdm.build_category_payloads(models)
 assert_eq(len(payloads["completion"]), 1, "completion count")
 assert_eq(len(payloads["embedding"]), 1, "embedding count")
 assert_eq(len(payloads["rerank"]), 1, "rerank count")
 assert_eq(len(payloads["transcription"]), 1, "transcription count")
-assert_eq(len(payloads["image"]), 1, "image count")
+assert_eq(len(payloads["image"]), 0, "image count (flux2 is excluded)")
 
 completion = payloads["completion"][0]
 assert_eq(completion["name"], "gemma4-31b-it", "completion name")
@@ -225,6 +238,69 @@ calls.clear()
 gdm.approve_all_mcp_tools("token", "server-1")
 assert_eq(len(calls), 1, "approve call count")
 assert "approve-all" in calls[0][1], "approve endpoint"
+
+# ── Provider ───────────────────────────────────────────────────────────────────
+# The provider is registered as hosted_vllm: Eneo maps that type to the
+# hosted_vllm/ LiteLLM route, which works against an OpenAI-compatible
+# endpoint. The plain "vllm" type would need the vllm Python package inside
+# Eneo's container and fails with APIConnectionError.
+assert_eq(gdm.provider_config["provider_type"], "hosted_vllm", "provider type")
+assert_eq(
+    gdm.provider_config["config"]["endpoint"],
+    f"{gdm.portal_base}/api/v1",
+    "provider endpoint",
+)
+
+# provider_type cannot be changed on an existing provider, so a provider with
+# the wrong type is replaced rather than updated.
+providers = [
+    {"id": "p1", "name": "GDM", "provider_type": "hosted_vllm"},
+    {"id": "p2", "name": "Other", "provider_type": "openai"},
+]
+updated = []
+created = []
+
+
+def fake_get_providers(url, **kwargs):
+    return FakeResponse({"items": providers})
+
+
+def fake_update_provider(url, **kwargs):
+    updated.append(json.loads(kwargs["json"]) if "json" in kwargs else None)
+    return FakeResponse({"id": "p1"})
+
+
+def fake_create_provider(url, **kwargs):
+    created.append(json.loads(kwargs["json"]) if "json" in kwargs else None)
+    return FakeResponse({"id": "p-new", "provider_type": "hosted_vllm"})
+
+
+gdm.requests.get = fake_get_providers
+gdm.requests.post = fake_update_provider
+gdm.requests.put = fake_update_provider
+gdm.get_model_providers = lambda access_token: providers
+gdm.update_model_provider = lambda access_token, provider_id, data: (
+    updated.append(data),
+    {"id": provider_id},
+)[1]
+gdm.create_model_provider = lambda access_token, data: (
+    created.append(data),
+    {"id": "p-new", "provider_type": data["provider_type"]},
+)[1]
+
+# A provider with the wanted type is updated in place.
+gdm.ensure_model_provider("token", {"name": "GDM", "provider_type": "hosted_vllm"})
+assert_eq(len(created), 0, "no create when the type already matches")
+assert_eq(len(updated), 1, "update when the type already matches")
+
+# A provider with the wrong type is renamed and replaced.
+updated.clear()
+created.clear()
+providers[0] = {"id": "p1", "name": "GDM", "provider_type": "openai"}
+gdm.ensure_model_provider("token", {"name": "GDM", "provider_type": "hosted_vllm"})
+assert_eq(len(created), 1, "create when the type differs")
+assert_eq(created[0]["provider_type"], "hosted_vllm", "new provider type")
+assert_eq(updated[0]["name"], "GDM (legacy openai)", "old provider is renamed")
 
 os.unlink(_tmp.name)
 print("gdm.py portal mapping: OK")

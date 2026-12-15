@@ -24,7 +24,7 @@ portal_base = "https://aidev.gdm.se" if is_test else "https://ai.gdm.se"
 
 provider_config = {
     "name": "GDM",
-    "provider_type": "openai",
+    "provider_type": "hosted_vllm",
     "config": {
         "endpoint": f"{portal_base}/api/v1"
     },
@@ -54,6 +54,21 @@ CATEGORY_BY_TYPE = {
     "transcription": "transcription",
     "image": "image",
     "rerank": "rerank",
+}
+
+# Models that must not be registered in Eneo.
+#
+# flux2-klein-9b is a text+image model in the portal, so it arrives with the
+# chatcompletion type and would be registered as a completion model. Eneo
+# serves it through its own image capability (the Flux2 MCP server bound to
+# the image model) instead, and a completion entry for it would show up as a
+# chat model that cannot actually chat.
+#
+# gpt-oss-120b is being retired and qwen38-fnu is not offered to customers.
+MODELS_EXCLUDED = {
+    "flux2-klein-9b",
+    "gpt-oss-120b",
+    "qwen38-fnu",
 }
 
 # Eneo needs a context window and a generation cap for completion models.
@@ -93,6 +108,10 @@ def fetch_portal_models():
         model_id = raw.get("id")
         types = raw.get("types") or []
         if not model_id:
+            continue
+
+        if model_id in MODELS_EXCLUDED:
+            print(f"[Models] Skipping '{model_id}': it is not offered as a chat model in Eneo.")
             continue
 
         categories = []
@@ -295,7 +314,16 @@ def update_model_provider(access_token, provider_id, provider_data):
     return response.json()
 
 def ensure_model_provider(access_token, provider_data):
-    """Create or update the model provider based on whether one named 'GDM' already exists."""
+    """Create or update the model provider based on whether one named 'GDM' already exists.
+
+    provider_type is immutable in Eneo: ModelProviderUpdate accepts config,
+    credentials, is_active, name and outbound_headers, but not provider_type.
+    A provider created with the wrong type therefore has to be replaced, not
+    updated. The replacement is done by renaming the old one out of the way
+    and creating a fresh provider with the wanted type; the models that
+    pointed at the old provider keep their id and are re-pointed afterwards by
+    ensure_*_models, which writes provider_id on every model it touches.
+    """
     model_providers = get_model_providers(access_token)
     existing = next(
         (p for p in model_providers if p.get("name") == "GDM"),
@@ -303,14 +331,32 @@ def ensure_model_provider(access_token, provider_data):
     )
 
     if existing:
-        provider_id = existing["id"]
-        print(f"Model provider 'GDM' already exists (id={provider_id}), updating...")
-        result = update_model_provider(access_token, provider_id, provider_data)
-        print("Updated:", json.dumps(result, indent=2))
-    else:
-        print("Model provider 'GDM' not found, creating...")
-        result = create_model_provider(access_token, provider_data)
-        print("Created:", json.dumps(result, indent=2))
+        if existing.get("provider_type") == provider_data["provider_type"]:
+            provider_id = existing["id"]
+            print(f"Model provider 'GDM' already exists (id={provider_id}), updating...")
+            result = update_model_provider(access_token, provider_id, provider_data)
+            print("Updated:", json.dumps(result, indent=2))
+            return result
+
+        # Wrong type: Eneo cannot change it. Rename the old provider so the
+        # name is free, then create a new one with the wanted type.
+        old_id = existing["id"]
+        old_type = existing.get("provider_type")
+        print(
+            f"Model provider 'GDM' has provider_type '{old_type}' but "
+            f"'{provider_data['provider_type']}' is required. Eneo cannot change "
+            f"provider_type on an existing provider, so it is replaced."
+        )
+        renamed = f"GDM (legacy {old_type})"
+        try:
+            update_model_provider(access_token, old_id, {"name": renamed})
+            print(f"Renamed the old provider to '{renamed}'.")
+        except requests.exceptions.HTTPError as e:
+            print(f"Could not rename the old provider: {e}")
+
+    print("Model provider 'GDM' not found, creating...")
+    result = create_model_provider(access_token, provider_data)
+    print("Created:", json.dumps(result, indent=2))
 
     return result
 
