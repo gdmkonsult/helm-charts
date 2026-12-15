@@ -348,6 +348,10 @@ gdmModels:
   # registers every model and MCP server the portal exposes. The default is
   # false so existing installations keep the catalogue they were created with
   # and are not back-filled when the chart is upgraded.
+  #
+  # The flag gates the MCP setup too, not just the models: a per-server MCP
+  # layout is part of the catalogue. An instance created before the gate keeps
+  # the single aggregated "GDM MCP Gateway" it already has.
   provisionCatalogue: false
 
 # ConfigMap data§

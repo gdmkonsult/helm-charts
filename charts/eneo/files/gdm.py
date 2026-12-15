@@ -560,6 +560,21 @@ def enable_mcp_server_for_tenant(access_token, server_id):
     response.raise_for_status()
     return response.json()
 
+def activate_mcp_server(access_token, server_id):
+    """Activate a capability provider (web_search, image_generation, ...).
+
+    A server with a purpose is a capability provider: Eneo refuses the
+    per-tenant enable for it ("Capability providers are switched with
+    activate/deactivate, not enabled per tenant") and expects activate
+    instead. The response carries the deactivated servers, which is how Eneo
+    swaps one provider for another.
+    """
+    api_url = f"{url}/api/v1/mcp-servers/{server_id}/activate/"
+    headers = {"Authorization": f"Bearer {access_token}"}
+    response = requests.post(api_url, headers=headers, json={}, verify=False)
+    response.raise_for_status()
+    return response.json()
+
 def sync_mcp_server_tools(access_token, server_id):
     api_url = f"{url}/api/v1/mcp-servers/{server_id}/tools/sync/"
     headers = {"Authorization": f"Bearer {access_token}"}
@@ -573,6 +588,45 @@ def approve_all_mcp_tools(access_token, server_id):
     response = requests.post(api_url, headers=headers, verify=False)
     response.raise_for_status()
     return response.json()
+
+def list_mcp_server_tools(access_token, server_id):
+    """List the tools Eneo knows for one MCP server."""
+    api_url = f"{url}/api/v1/mcp-servers/{server_id}/tools/"
+    headers = {"Authorization": f"Bearer {access_token}"}
+    response = requests.get(api_url, headers=headers, verify=False)
+    response.raise_for_status()
+    payload = response.json()
+    return payload.get("items", payload) if isinstance(payload, dict) else payload
+
+def enable_mcp_tool(access_token, tool_id):
+    """Enable one tool at tenant level."""
+    api_url = f"{url}/api/v1/mcp-servers/settings/tools/{tool_id}/"
+    headers = {"Authorization": f"Bearer {access_token}"}
+    response = requests.put(api_url, headers=headers, json={"is_enabled": True}, verify=False)
+    response.raise_for_status()
+    return response.json()
+
+def enable_all_tools(access_token, server_id):
+    """Enable every tool of a server for the tenant.
+
+    Approval and enabling are two different things in Eneo: approve-all clears
+    the review state, while is_enabled decides whether the tool is offered to
+    an assistant. Both are needed for a tool to be usable.
+
+    Returns the number of tools that were enabled.
+    """
+    tools = list_mcp_server_tools(access_token, server_id)
+    enabled = 0
+    for tool in tools:
+        tool_id = tool.get("id")
+        if not tool_id:
+            continue
+        try:
+            enable_mcp_tool(access_token, tool_id)
+            enabled += 1
+        except requests.exceptions.HTTPError as e:
+            print(f"[MCP] Could not enable tool '{tool.get('name')}': {e}")
+    return enabled
 
 def ensure_mcp_server(access_token, server_data):
     """Create or update the GDM MCP Gateway server in Eneo."""
@@ -626,16 +680,40 @@ def fetch_portal_mcp_servers():
     return servers
 
 
+# Portal MCP server name -> Eneo capability purpose.
+#
+# Eneo exposes one capability per purpose ("web search", "image generation",
+# ...) and a capability is what an assistant switches on. A server without a
+# mapping stays "general" and is reached through the ordinary tool list.
+#
+# Only safesearch is mapped: it is the portal's web search, and Eneo's
+# "web_search" capability is exactly that.
+MCP_PURPOSE_BY_SERVER = {
+    "safesearch": "web_search",
+}
+
+# Portal servers that Eneo provides natively and that must not be registered
+# from the portal.
+#
+# imagegeneration is Eneo's image generation capability, which is bound to the
+# tenant's image model (flux2-klein-9b) and bills per megapixel. Registering
+# the portal's imagegeneration MCP server as well would give Eneo two servers
+# for one capability, and the MCP one bills per call instead.
+MCP_SERVERS_SKIPPED = {"imagegeneration"}
+
+
 def mcp_server_config_for(portal_server):
     """Build the Eneo MCP server entry for one portal MCP server."""
+    name = portal_server["name"]
     return {
-        "name": f"GDM {portal_server['name']}",
+        "name": f"GDM {name}",
         "http_url": f"{portal_base}{portal_server['path']}",
         "http_auth_type": "bearer",
         "http_auth_config_schema": {
             "token": gdm_config.get("apiKey", "")
         },
-        "description": portal_server.get("description") or f"GDM AI MCP: {portal_server['name']}",
+        "purpose": MCP_PURPOSE_BY_SERVER.get(name, "general"),
+        "description": portal_server.get("description") or f"GDM AI MCP: {name}",
         "documentation_url": f"{portal_base}/api-docs",
     }
 
@@ -654,6 +732,11 @@ def setup_mcp(access_token):
             return
 
         for portal_server in portal_servers:
+            name = portal_server["name"]
+            if name in MCP_SERVERS_SKIPPED:
+                print(f"[MCP] Skipping '{name}': Eneo provides this capability natively.")
+                continue
+
             config = mcp_server_config_for(portal_server)
             try:
                 server = ensure_mcp_server(access_token, config)
@@ -669,6 +752,12 @@ def setup_mcp(access_token):
                 except requests.exceptions.HTTPError as e:
                     if e.response is not None and e.response.status_code == 409:
                         print(f"[MCP] '{config['name']}' already enabled for tenant.")
+                    elif e.response is not None and e.response.status_code == 400 and "activate/deactivate" in e.response.text:
+                        # A capability provider (purpose web_search, image_generation,
+                        # ...) is switched with activate/deactivate, not with the
+                        # per-tenant enable. Fall back to activate.
+                        activate_mcp_server(access_token, server_id)
+                        print(f"[MCP] Activated capability provider '{config['name']}'.")
                     else:
                         raise
 
@@ -680,13 +769,28 @@ def setup_mcp(access_token):
                     changed_count = len(sync_result.get("changed_tools", []))
                     unchanged = sync_result.get("unchanged_count", 0)
                     print(f"[MCP] '{config['name']}' sync: {new_count} new, {changed_count} changed, {unchanged} unchanged.")
-
-                    # Auto-approve any pending changes
-                    if sync_result.get("has_pending_changes"):
-                        approve_all_mcp_tools(access_token, server_id)
-                        print(f"[MCP] Approved all pending tool changes for '{config['name']}'.")
                 else:
                     print(f"[MCP] '{config['name']}' sync failed: {connection.get('error_message', 'unknown error')}")
+
+                # Approve every tool, not only the ones the sync flagged as
+                # pending. A tool that Eneo marks as requiring approval is
+                # unusable until it is approved, and whether it is flagged
+                # depends on the remote catalogue, not on the sync result. A
+                # new instance must therefore end up with all tools approved
+                # and enabled, so an assistant can use them without a manual
+                # review step.
+                approve_all_mcp_tools(access_token, server_id)
+                print(f"[MCP] Approved all tools for '{config['name']}'.")
+
+                enabled = enable_all_tools(access_token, server_id)
+                if enabled:
+                    print(f"[MCP] Enabled {enabled} tool(s) for '{config['name']}'.")
+
+                # A capability provider must be active for its tools to be
+                # offered to an assistant that switches the capability on.
+                if config.get("purpose", "general") != "general":
+                    activate_mcp_server(access_token, server_id)
+                    print(f"[MCP] Activated capability '{config['purpose']}' via '{config['name']}'.")
 
             except requests.exceptions.HTTPError as e:
                 print(f"[MCP] HTTP error for '{config['name']}': {e}")
@@ -727,7 +831,15 @@ if __name__ == "__main__":
             print("GDM models disabled (gdm.json enabled=false), skipping model provisioning.")
 
         if gdm_config.get("enabled", False) and gdm_config.get("mcpEnabled", True):
-            setup_mcp(access_token)
+            # The per-server MCP layout (one Eneo MCP server per portal MCP
+            # server) is part of the catalogue, so it is gated the same way.
+            # An instance created before the gate keeps the single aggregated
+            # "GDM MCP Gateway" it already has; a chart upgrade never rewrites
+            # the MCP setup of a running installation.
+            if gdm_config.get("provisionCatalogue", False):
+                setup_mcp(access_token)
+            else:
+                print("[MCP] Catalogue provisioning is off for this instance, keeping the existing MCP setup.")
     finally:
         delete_temp_admin_user(temp_user_id)
 

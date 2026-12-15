@@ -102,6 +102,22 @@ def fake_get(url, **kwargs):
                     "allowed_tools": ["search"],
                     "tool_count": 2,
                 },
+                {
+                    "name": "safesearch",
+                    "display_name": "Saker webbsok",
+                    "description": "Saker webbsok",
+                    "path": "/api/v1/mcp/safesearch",
+                    "allowed_tools": [],
+                    "tool_count": 3,
+                },
+                {
+                    "name": "imagegeneration",
+                    "display_name": "Bildskaparen",
+                    "description": "Bildskaparen",
+                    "path": "/api/v1/mcp/imagegeneration",
+                    "allowed_tools": [],
+                    "tool_count": 1,
+                },
             ],
         })
     raise AssertionError(f"unexpected URL: {url}")
@@ -137,7 +153,7 @@ assert_eq(payloads["transcription"][0]["name"], "kb-whisper-large", "transcripti
 # ── MCP servers ────────────────────────────────────────────────────────────────
 
 servers = gdm.fetch_portal_mcp_servers()
-assert_eq(len(servers), 2, "mcp server count")
+assert_eq(len(servers), 4, "mcp server count")
 
 config = gdm.mcp_server_config_for(servers[0])
 assert_eq(config["name"], "GDM riksdagen", "mcp server name")
@@ -149,6 +165,66 @@ assert_eq(config["description"], "Öppna data om dokument och voteringar.", "mcp
 # A server without a description falls back to a generated one.
 config = gdm.mcp_server_config_for(servers[1])
 assert_eq(config["description"], "GDM AI MCP: scb", "mcp fallback description")
+
+# A server without a mapped purpose stays "general": it is reached through the
+# ordinary tool list and is not a switchable capability.
+assert_eq(config["purpose"], "general", "unmapped mcp purpose")
+
+# safesearch is the portal's web search and maps to Eneo's web_search
+# capability, which is what an assistant switches on.
+config = gdm.mcp_server_config_for(servers[2])
+assert_eq(config["name"], "GDM safesearch", "safesearch mcp name")
+assert_eq(config["purpose"], "web_search", "safesearch mcp purpose")
+
+# imagegeneration is skipped: Eneo provides image generation natively through
+# the tenant's image model (flux2-klein-9b), billed per megapixel.
+assert "imagegeneration" in gdm.MCP_SERVERS_SKIPPED, "imagegeneration is skipped"
+config = gdm.mcp_server_config_for(servers[3])
+assert_eq(config["purpose"], "general", "imagegeneration would be general")
+
+# ── Tool approval ─────────────────────────────────────────────────────────────
+# Every tool of a server must end up approved and enabled, so a new instance
+# can use them without a manual review step. Both calls are made regardless of
+# what the sync reports.
+
+calls = []
+
+
+class FakeToolResponse(FakeResponse):
+    def json(self):
+        return {"items": [{"id": "t1", "name": "web_search"}, {"id": "t2", "name": "web_fetch"}]}
+
+
+def fake_post(url, **kwargs):
+    calls.append(("POST", url))
+    return FakeResponse({})
+
+
+def fake_get_tools(url, **kwargs):
+    calls.append(("GET", url))
+    return FakeToolResponse({})
+
+
+def fake_put(url, **kwargs):
+    calls.append(("PUT", url))
+    return FakeResponse({})
+
+
+gdm.requests.post = fake_post
+gdm.requests.get = fake_get_tools
+gdm.requests.put = fake_put
+
+enabled = gdm.enable_all_tools("token", "server-1")
+assert_eq(enabled, 2, "enabled tool count")
+
+approved = [c for c in calls if c[0] == "POST" and "approve-all" in c[1]]
+assert_eq(len(approved), 0, "enable_all_tools does not approve")
+
+# The approval and the enabling are separate calls in setup_mcp.
+calls.clear()
+gdm.approve_all_mcp_tools("token", "server-1")
+assert_eq(len(calls), 1, "approve call count")
+assert "approve-all" in calls[0][1], "approve endpoint"
 
 os.unlink(_tmp.name)
 print("gdm.py portal mapping: OK")
