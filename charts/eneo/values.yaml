@@ -278,6 +278,26 @@ networkPolicy:
   enabled: true
   cnpgOperatorNamespace: cnpg-system
 
+# Keep the Eneo tenant storage quota in step with the Postgres volume.
+# Eneo stops a crawl at the tenant quota long before the disk fills, so the
+# quota has to follow the disk or crawls stop on a half-empty volume.
+quotaSync:
+  enabled: true
+  # How often the quota is checked and raised.
+  schedule: "17 * * * *"
+  # The share of the Postgres volume the logical quota may occupy. The rest is
+  # headroom for TOAST, indexes, MVCC garbage and the WAL, so the database
+  # cannot fill the volume before the quota stops the crawler.
+  #
+  # The platform's volume resizer grows the volume at 70% usage, which is
+  # reached before the quota at 80% of the volume, so the disk grows first and
+  # the quota follows it.
+  volumeFraction: "0.8"
+  # How much the quota grows per run when it is the binding constraint.
+  stepGib: 10
+  # Set to "true" to only log what would change.
+  dryRun: "false"
+
 # Shared storage configuration
 sharedStorage:
   data:

@@ -1,0 +1,93 @@
+{{- if and .Values.backend.enabled .Values.quotaSync.enabled }}
+{{- $name := printf "%s-quota-sync" (include "eneo.fullname" .) }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "eneo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: quota-sync
+spec:
+  schedule: {{ .Values.quotaSync.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            {{- include "eneo.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: quota-sync
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: quota-sync
+              image: {{ include "eneo.image" (dict "context" . "image" .Values.backend.image) | quote }}
+              command: ["python3", "/app/quota_sync.py"]
+              env:
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "eneo.fullname" . }}-postgres-app
+                      key: username
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "eneo.fullname" . }}-postgres-app
+                      key: password
+                - name: POSTGRES_HOST
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "eneo.fullname" . }}-postgres-app
+                      key: host
+                - name: POSTGRES_PORT
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "eneo.fullname" . }}-postgres-app
+                      key: port
+                - name: POSTGRES_DB
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "eneo.fullname" . }}-postgres-app
+                      key: dbname
+                # The Postgres volume size, so the quota stays bounded by the
+                # disk that exists. The platform's volume resizer grows
+                # postgres.storage.size, and every such change re-renders
+                # this CronJob, so the quota follows the disk.
+                - name: POSTGRES_VOLUME_SIZE
+                  value: {{ .Values.postgres.storage.size | quote }}
+                - name: ENEO_URL
+                  value: "http://{{ include "eneo.fullname" . }}-backend:{{ .Values.backend.service.port }}"
+                - name: ENEO_SUPER_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "eneo.fullname" . }}-secrets
+                      key: ENEO_SUPER_API_KEY
+                - name: QUOTA_VOLUME_FRACTION
+                  value: {{ .Values.quotaSync.volumeFraction | quote }}
+                - name: QUOTA_STEP_GIB
+                  value: {{ .Values.quotaSync.stepGib | quote }}
+                - name: QUOTA_SYNC_DRY_RUN
+                  value: {{ .Values.quotaSync.dryRun | quote }}
+              envFrom:
+                - configMapRef:
+                    name: {{ include "eneo.fullname" . }}-config
+              volumeMounts:
+                - name: gdm-files
+                  mountPath: "/app/quota_sync.py"
+                  subPath: quota_sync.py
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          volumes:
+            - name: gdm-files
+              configMap:
+                name: {{ include "eneo.fullname" . }}-files
+{{- end }}

@@ -11,6 +11,8 @@ data:
 {{ .Files.Get "files/gdm.py" | indent 4 }}
   wait_for_db.py: |
 {{ .Files.Get "files/wait_for_db.py" | indent 4 }}
+  quota_sync.py: |
+{{ .Files.Get "files/quota_sync.py" | indent 4 }}
   oidc.json: |
 {{ .Values.oidc | toJson | indent 4 }}
   gdm.json: |
