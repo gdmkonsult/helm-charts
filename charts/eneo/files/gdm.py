@@ -858,12 +858,16 @@ if __name__ == "__main__":
     temp_user_id, access_token = create_temp_admin_user()
     try:
         if gdm_config.get("enabled", False):
-            provider = ensure_model_provider(access_token, provider_config)
-
             # Only a newly provisioned instance gets the full catalogue from the
             # portal. Existing installations keep the models they were created
             # with, so a chart upgrade never back-fills new models into them.
+            #
+            # The provider is part of the catalogue too. It is created with
+            # provider_type hosted_vllm, and provider_type cannot be changed on
+            # an existing provider, so touching it on an existing installation
+            # would replace the provider its models still point at.
             if gdm_config.get("provisionCatalogue", False):
+                provider = ensure_model_provider(access_token, provider_config)
                 portal_models = fetch_portal_models()
                 payloads = build_category_payloads(portal_models)
                 ensure_completion_models(access_token, provider["id"], payloads["completion"])

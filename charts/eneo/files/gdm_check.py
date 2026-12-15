@@ -259,6 +259,7 @@ providers = [
 ]
 updated = []
 created = []
+provider_calls = []
 
 
 def fake_get_providers(url, **kwargs):
@@ -301,6 +302,69 @@ gdm.ensure_model_provider("token", {"name": "GDM", "provider_type": "hosted_vllm
 assert_eq(len(created), 1, "create when the type differs")
 assert_eq(created[0]["provider_type"], "hosted_vllm", "new provider type")
 assert_eq(updated[0]["name"], "GDM (legacy openai)", "old provider is renamed")
+
+# The provider is part of the catalogue, so it is only touched when the
+# catalogue is provisioned. An existing installation must keep the provider
+# its models point at, even when the wanted type differs.
+def run_main(provision_catalogue):
+    """Run the main block's provider decision for a given flag."""
+    calls = {"provider": 0, "models": 0}
+
+    def fake_ensure_provider(access_token, provider_data):
+        calls["provider"] += 1
+        return {"id": "p1"}
+
+    def fake_fetch_models(access_token=None):
+        calls["models"] += 1
+        return []
+
+    gdm.ensure_model_provider = fake_ensure_provider
+    gdm.fetch_portal_models = fake_fetch_models
+    gdm.build_category_payloads = lambda models: {
+        "completion": [],
+        "embedding": [],
+        "transcription": [],
+        "image": [],
+        "rerank": [],
+    }
+    for name in (
+        "ensure_completion_models",
+        "ensure_embedding_models",
+        "ensure_transcription_models",
+        "ensure_image_models",
+        "ensure_rerank_models",
+        "setup_mcp",
+    ):
+        setattr(gdm, name, lambda *a, **k: None)
+    gdm.wait_for_health = lambda: None
+    gdm.create_temp_admin_user = lambda: ("u1", "token")
+    gdm.delete_temp_admin_user = lambda user_id: None
+
+    gdm.gdm_config["provisionCatalogue"] = provision_catalogue
+    gdm.gdm_config["enabled"] = True
+    gdm.gdm_config["mcpEnabled"] = True
+
+    # Run the main block's body up to the "while True" loop.
+    source = open(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "gdm.py")
+    ).read()
+    body = source.split('if __name__ == "__main__":', 1)[1]
+    body = body.split("while True:", 1)[0]
+    # The block is indented under the if; dedent it so it can be exec'd.
+    body = "\n".join(line[4:] if line.startswith("    ") else line for line in body.splitlines())
+    exec(compile(body, "gdm.py-main", "exec"), gdm.__dict__)
+    return calls
+
+
+# Without the flag the provider is left alone.
+calls = run_main(False)
+assert_eq(calls["provider"], 0, "provider is not touched without the flag")
+assert_eq(calls["models"], 0, "models are not fetched without the flag")
+
+# With the flag the provider is created and the models fetched.
+calls = run_main(True)
+assert_eq(calls["provider"], 1, "provider is created with the flag")
+assert_eq(calls["models"], 1, "models are fetched with the flag")
 
 os.unlink(_tmp.name)
 print("gdm.py portal mapping: OK")
