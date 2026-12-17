@@ -23,7 +23,28 @@ spec:
     size: {{ .Values.postgres.storage.size }}
   postgresql:
     parameters:
-      {{- toYaml (.Values.postgres.postgresql | default $profile.postgres.postgresql) | nindent 6 }}
+      {{- /*
+      Guard rails are rendered on top of the profile/tenant parameters, so a
+      runaway query is cancelled instead of growing until the cgroup OOM-kills
+      the container and takes the postmaster (and with it the whole database)
+      down. Tenant parameters (postgres.postgresql) win over the guards, and a
+      guard set to "" is left out entirely.
+      */ -}}
+      {{- $base := .Values.postgres.postgresql | default $profile.postgres.postgresql -}}
+      {{- $params := merge (mustDeepCopy $base) (mustDeepCopy (.Values.postgres.guards | default dict)) -}}
+      {{- $final := dict -}}
+      {{- range $k, $v := $params -}}
+      {{- if $v -}}
+      {{- $_ := set $final $k $v -}}
+      {{- end -}}
+      {{- end -}}
+      {{- range $k, $v := $final }}
+      {{- if kindIs "string" $v }}
+      {{ $k }}: {{ $v | quote }}
+      {{- else }}
+      {{ $k }}: {{ $v }}
+      {{- end }}
+      {{- end }}
   resources:
     {{- toYaml (.Values.postgres.resources | default $profile.postgres.resources) | nindent 4 }}
   {{- if and .Values.postgres.backup.enabled (not .Values.global.testCluster) }}

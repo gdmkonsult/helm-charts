@@ -48,6 +48,12 @@ helm install n8n ./charts/n8n \
 | `postgres.workflowUser` | Login role owning the workflow database | `n8n_workflow` |
 | `postgres.workflowPassword` | Workflow role password (auto-generated if empty) | `""` |
 | `postgres.storage.size` | PostgreSQL storage size | `20Gi` |
+| `postgres.guards.statement_timeout` | Max statement runtime for the instance. Guards against a runaway query OOM-killing the container (which takes the database down). `""` disables it. | `"5min"` |
+| `postgres.guards.idle_in_transaction_session_timeout` | Max time a session may sit idle in a transaction | `"60s"` |
+| `postgres.guards.log_min_duration_statement` | Log statements slower than this (ms) | `"1000"` |
+| `postgres.guards.log_min_error_statement` | Log statements that raise an error | `"error"` |
+| `postgres.guards.temp_file_limit` | Max disk a single query may use for temp files | `"2GB"` |
+| `postgres.workflowRoleStatementTimeout` | Per-role `statement_timeout` for the customer workflow role (Postgres nodes in n8n workflows). `""` leaves the role without its own limit. | `"60s"` |
 | `files.persistence.enabled` | Mount a PVC at `/files` and unlock n8n's filesystem file nodes (`N8N_RESTRICT_FILE_ACCESS_TO=/files`). Shared RWX between main and workers. Disabling after enable deletes the PVC and its data. | `false` |
 | `files.persistence.size` | Filespace PVC size | `5Gi` |
 | `files.persistence.storageClass` | StorageClass (empty = cluster default) | `""` |
@@ -94,6 +100,25 @@ without access to n8n's own database.
   `WORKFLOW_DB_HOST`, `WORKFLOW_DB_PORT`, `WORKFLOW_DB_NAME`,
   `WORKFLOW_DB_USER` and `WORKFLOW_DB_PASSWORD`.
 - Set `postgres.workflowDatabase: ""` to disable provisioning.
+
+## Database guard rails
+
+The Postgres instance runs with a `statement_timeout` and a few related
+settings (`postgres.guards`). They exist because a single runaway query can
+otherwise grow until the cgroup OOM-kills the container: the OOM kill takes
+the postmaster down with it, and with `postgres.instances: 1` that is a full
+database outage for the tenant, not just a slow query.
+
+- The guards are rendered into the CNPG Cluster on top of any
+  `postgres.postgresql` parameters, so they apply to every tenant even when
+  the tenant passes its own parameter set.
+- A tenant value for the same key wins over the guard, and a guard set to `""`
+  is left out entirely.
+- The customer-facing workflow role (`postgres.workflowUser`) gets its own,
+  tighter `statement_timeout` (`postgres.workflowRoleStatementTimeout`), since
+  it runs customer SQL from n8n workflows.
+- Changing these parameters makes CloudNativePG roll the instance once to
+  apply them, so schedule the upgrade like any other database change.
 
 ## Upgrading
 
