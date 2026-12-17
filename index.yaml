@@ -5157,6 +5157,22 @@ entries:
     version: 0.1.0
   n8n:
   - apiVersion: v2
+    appVersion: 3.6.6
+    created: "2026-12-17T12:03:03.444217891Z"
+    description: A Helm chart for n8n workflow automation
+    digest: 46f72f4048d757f8218cd064deb64635a93cae81c328331a47aa1939b0192393
+    keywords:
+    - n8n
+    - automation
+    - workflow
+    maintainers:
+    - name: GDM
+    name: n8n
+    type: application
+    urls:
+    - https://github.com/gdmkonsult/helm-charts/releases/download/n8n-1.0.94/n8n-1.0.94.tgz
+    version: 1.0.94
+  - apiVersion: v2
     appVersion: 3.6.5
     created: "2026-12-16T12:03:17.774165229Z"
     description: A Helm chart for n8n workflow automation
@@ -6944,4 +6960,4 @@ entries:
     urls:
     - https://github.com/gdmkonsult/helm-charts/releases/download/switchyard-0.1.0/switchyard-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T09:24:39.822657527Z"
+generated: "2026-12-17T12:03:03.445569446Z"
