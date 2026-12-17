@@ -118,7 +118,7 @@ Set `appVersion` to a commit-pinned Flow image tag (`<branch>-<sha7>`), for
 example:
 
 ```yaml
-appVersion: "feature-flows-and-builder-b798729"
+appVersion: "feature-flows-and-builder-3704a79fd252"
 ```
 
 Do not use the bare branch tag (e.g. `refactor-flows-tidy-ai-builder`): it is
@@ -149,6 +149,31 @@ from their old default. Set this in the release values of Flow releases:
 config:
   tenantWorkerSemaphoreTtlSeconds: "39600"
 ```
+
+### API key hashes and `API_KEY_HASH_SECRET`
+
+Eneo hashes API keys with HMAC-SHA256 over a secret. Up to Eneo 2.3 that
+secret was `JWT_SECRET`; from chart 1.0.213 the chart writes a separate
+`API_KEY_HASH_SECRET` into `<release>-secrets` and Eneo prefers it
+(`settings.api_key_hash_secret or settings.jwt_secret`).
+
+The chart generates `API_KEY_HASH_SECRET` **once** and preserves it on later
+upgrades, but a release that predates the key has none: the first upgrade to
+chart 1.0.213 or later generates a **random** value, the hash secret changes,
+and every stored `api_keys_v2.key_hash` stops matching. Eneo has no rehash
+routine, so all existing API keys fail with 401 and must be reissued.
+
+To keep existing keys working, pin the hash secret to the release's current
+`JWT_SECRET` in the release values before upgrading:
+
+```yaml
+secrets:
+  apiKeyHashSecret: "<the release's current JWT_SECRET>"
+```
+
+The value is then identical to what Eneo used before, so stored hashes keep
+validating. Do this for every release whose secret has no
+`API_KEY_HASH_SECRET` yet.
 
 ### Apply a switch
 

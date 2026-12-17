@@ -2,8 +2,8 @@ apiVersion: v2
 name: eneo
 description: A Helm chart for eneo application
 type: application
-version: 1.0.232
-appVersion: "2.3.4"
+version: 1.0.233
+appVersion: "feature-flows-and-builder-3704a79fd252"
 keywords:
   - eneo
   - ai

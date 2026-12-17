@@ -124,7 +124,7 @@ crawlerWorker:
 # enable this when appVersion is pinned to a flow preview branch. Safe to run
 # multiple replicas.
 celeryWorker:
-  enabled: false
+  enabled: true
   replicaCount: 1
   image:
     repository: ghcr.io/eneo-ai/eneo-backend
@@ -143,7 +143,7 @@ celeryWorker:
 # celeryWorker above - only enable on a flow preview appVersion. This is a
 # scheduler singleton - do not scale beyond 1 replica (chart enforces replicas: 1).
 celeryBeat:
-  enabled: false
+  enabled: true
   image:
     repository: ghcr.io/eneo-ai/eneo-backend
     pullPolicy: IfNotPresent
@@ -404,7 +404,7 @@ config:
   dev: "False"
   workerMaxConcurrentJobs: "4"
   tenantWorkerConcurrencyLimit: "4"
-  tenantWorkerSemaphoreTtlSeconds: "36000"
+  tenantWorkerSemaphoreTtlSeconds: "39600"
   tenantWorkerRetryDelaySeconds: "30"
   uploadFileToSessionMaxSize: "104857600"
   uploadImageToSessionMaxSize: "104857600"
