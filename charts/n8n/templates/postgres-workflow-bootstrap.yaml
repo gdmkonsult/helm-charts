@@ -57,6 +57,8 @@ spec:
                 secretKeyRef:
                   name: {{ include "n8n.fullname" . }}-secrets
                   key: WORKFLOW_DB_PASSWORD
+            - name: WF_STATEMENT_TIMEOUT
+              value: {{ .Values.postgres.workflowRoleStatementTimeout | default "" | quote }}
           command:
             - /bin/bash
             - -ec
@@ -65,12 +67,18 @@ spec:
               psql -v ON_ERROR_STOP=1 \
                 -v db_name="$WORKFLOW_DB_NAME" \
                 -v db_user="$WORKFLOW_DB_USER" \
-                -v db_password="$WORKFLOW_DB_PASSWORD" <<'EOSQL'
+                -v db_password="$WORKFLOW_DB_PASSWORD" \
+                -v wf_timeout="$WF_STATEMENT_TIMEOUT" <<'EOSQL'
               SELECT format('CREATE ROLE %I LOGIN', :'db_user')
               WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'db_user')\gexec
               ALTER ROLE :"db_user" LOGIN PASSWORD :'db_password';
               SELECT format('CREATE DATABASE %I OWNER %I', :'db_name', :'db_user')
               WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db_name')\gexec
+              -- Per-role limit for customer SQL (Postgres nodes in n8n workflows):
+              -- a runaway query must fail on its own instead of growing until the
+              -- cgroup OOM-kills the container and takes the database down.
+              SELECT format('ALTER ROLE %I SET statement_timeout = %L', :'db_user', :'wf_timeout')
+              WHERE :'wf_timeout' <> ''\gexec
               EOSQL
               echo "Workflow database bootstrap completed."
 {{- end }}

@@ -18,6 +18,8 @@ jobs:
         run: ./scripts/check-hook-deps.sh
       - name: Upgrade must not delete stateful resources; CNPG Clusters must be keep
         run: ./scripts/check-upgrade-safety.sh
+      - name: n8n Postgres guard rails must be rendered
+        run: ./scripts/check-n8n-postgres-guards.sh
 
   release:
     needs: safety

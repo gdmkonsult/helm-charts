@@ -89,6 +89,23 @@ postgres:
     destinationPath: "s3://gdm-rke2-ai-services-n8n"
     endpointURL: "https://rustfs.k8s.gdmcloud.se"
   # postgresql: override profile default (remove to use profile)
+  #
+  # Guard rails. They are always rendered into the CNPG Cluster, on top of the
+  # profile/tenant parameters, so a runaway query is cancelled instead of
+  # growing until the cgroup OOM-kills the container. A cgroup OOM kill takes
+  # the postmaster down with it, and with a single instance that is a full
+  # database outage for the tenant (see the 2026-12-17 OOM in tenant
+  # 5514fdf3-ef9f-4022-a480-04a876535e36). A tenant value for the same key
+  # wins over the guard; set a guard to "" to leave that setting out.
+  guards:
+    statement_timeout: "5min"
+    idle_in_transaction_session_timeout: "60s"
+    log_min_duration_statement: "1000"
+    log_min_error_statement: "error"
+    temp_file_limit: "2GB"
+  # Per-role statement timeout for the customer-facing workflow role (Postgres
+  # nodes in n8n workflows). "" leaves the role without its own limit.
+  workflowRoleStatementTimeout: "60s"
   monitoring:
     enabled: true
 
