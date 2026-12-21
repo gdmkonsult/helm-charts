@@ -163,6 +163,8 @@ spec:
           mountPath: /app/data
         - name: tmp
           mountPath: /tmp
+        - name: scratch
+          mountPath: /tmp/eneo-scratch
         {{- include "eneo.objectContentCa.volumeMount" . | nindent 8 }}
         {{- with .Values.backend.resources }}
         resources:
@@ -196,6 +198,13 @@ spec:
       - name: tmp
         persistentVolumeClaim:
           claimName: {{ include "eneo.fullname" . }}-shared-tmp
+      # Eneo 2.4 keeps each process's working files in /tmp/eneo-scratch and
+      # flocks a lock file there to tell live directories from abandoned ones.
+      # Upstream requires a local filesystem for that lock, so the scratch
+      # directory is a node-local emptyDir mounted over the shared-tmp PVC.
+      - name: scratch
+        emptyDir:
+          sizeLimit: {{ .Values.backend.scratchSizeLimit }}
       - name: gdm-files
         configMap:
           name: {{ include "eneo.fullname" . }}-files

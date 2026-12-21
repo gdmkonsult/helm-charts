@@ -26,7 +26,6 @@ data:
   OIDC_CLOCK_LEEWAY_SECONDS: {{ .Values.config.oidcClockLeewaySeconds | quote }}
   OIDC_ALLOWED_DOMAINS: {{ .Values.oidc.allowedDomains | default list | toJson | quote }}
   FEDERATION_ENABLED: {{ .Values.config.federationPerTenantEnabled | quote }}
-  FEDERATION_PER_TENANT_ENABLED: {{ .Values.config.federationPerTenantEnabled | quote }}
   TENANT_CREDENTIALS_ENABLED: {{ .Values.config.tenantCredentialsEnabled | quote }}
   USING_ACCESS_MANAGEMENT: {{ .Values.config.usingAccessManagement | quote }}
   USING_AZURE_MODELS: {{ .Values.config.usingAzureModels | quote }}
@@ -60,6 +59,11 @@ data:
   DB_POOL_MAX_OVERFLOW: {{ .Values.config.dbPoolMaxOverflow | quote }}
   DB_POOL_TIMEOUT: {{ .Values.config.dbPoolTimeout | quote }}
   FORWARDED_ALLOW_IPS: {{ .Values.config.forwardedAllowIps | quote }}
+  TRUSTED_PROXY_COUNT: {{ .Values.config.trustedProxyCount | quote }}
+  # Eneo 2.4 dates every completion and document template in this zone.
+  # The chart's TZ env already uses global.timeZone; this keeps the model's
+  # notion of "today" the same as the container's clock.
+  DEFAULT_TIMEZONE: {{ .Values.global.timeZone | quote }}
   {{- if include "eneo.toolRuntimeActive" . }}
   TOOL_RUNTIME_URL: {{ printf "http://%s-tool-runtime:%v" (include "eneo.fullname" .) .Values.toolRuntime.service.port | quote }}
   FILE_REFERENCE_BASE_URL: {{ include "eneo.toolRuntimeFileOrigin" . | quote }}

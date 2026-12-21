@@ -30,7 +30,7 @@ spec:
                 - -c
                 - |
                   echo "Starting cleanup of directories older than {{ .Values.sharedStorage.tmp.cleanup.olderThanHours }} hours..."
-                  find /shared-tmp -mindepth 1 -maxdepth 1 -type d -mmin +{{ mul .Values.sharedStorage.tmp.cleanup.olderThanHours 60 }} -exec rm -rf {} +
+                  find /shared-tmp -mindepth 1 -maxdepth 1 -type d -mmin +{{ mul .Values.sharedStorage.tmp.cleanup.olderThanHours 60 }} {{ range .Values.sharedStorage.tmp.cleanup.keepNames }}-not -name {{ . | quote }} {{ end }}-exec rm -rf {} +
                   echo "Cleanup complete."
               volumeMounts:
                 - name: shared-tmp

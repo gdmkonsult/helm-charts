@@ -37,6 +37,12 @@ backend:
     # chat/file requests; 5s caused restart storms on top of OOM kills.
     timeoutSeconds: 10
     failureThreshold: 3
+  # Local scratch space for Eneo 2.4's per-process working directory
+  # (/tmp/eneo-scratch). Eneo flocks a lock file there to decide which
+  # directories belong to a live process, and upstream requires a local
+  # filesystem: an NFS mount is not supported. The shared-tmp PVC stays
+  # mounted at /tmp for job-staging, which the worker reads.
+  scratchSizeLimit: 10Gi
   resources:
     limits:
       cpu: "2"
@@ -91,6 +97,9 @@ worker:
   image:
     repository: ghcr.io/eneo-ai/eneo-backend
     pullPolicy: IfNotPresent
+  # Local scratch space for Eneo 2.4's per-process working directory
+  # (/tmp/eneo-scratch). See backend.scratchSizeLimit.
+  scratchSizeLimit: 10Gi
   resources:
     limits:
       cpu: "2"
@@ -129,6 +138,9 @@ celeryWorker:
   image:
     repository: ghcr.io/eneo-ai/eneo-backend
     pullPolicy: IfNotPresent
+  # Local scratch space for Eneo 2.4's per-process working directory
+  # (/tmp/eneo-scratch). See backend.scratchSizeLimit.
+  scratchSizeLimit: 10Gi
   resources:
     limits:
       cpu: "2"
@@ -317,6 +329,13 @@ sharedStorage:
       enabled: true
       schedule: "0 2 * * *"
       olderThanHours: 48
+      # Eneo 2.4 mounts a local emptyDir over /tmp/eneo-scratch (see
+      # backend.scratchSizeLimit). That mountpoint still exists as an empty
+      # directory on this PVC, so the cleanup must leave it alone: removing it
+      # while a pod holds the nested mount leaves the pod's /tmp/eneo-scratch
+      # pointing at a deleted directory.
+      keepNames:
+        - eneo-scratch
 
 # Ingress configuration
 ingress:
@@ -446,6 +465,16 @@ config:
   # the chart's NetworkPolicy already restricts which pods can reach the
   # backend, and X-Forwarded-* only arrives through the ingress.
   forwardedAllowIps: "*"
+  # Number of reverse proxies that append to X-Forwarded-For in front of the
+  # backend. Eneo reads the client address from the N-th X-Forwarded-For entry
+  # from the right, so this must equal the number of proxies - never higher.
+  # The chart's ingress is the only proxy in front of the backend (Traefik),
+  # and Traefik replaces the incoming header with the address it saw, so the
+  # header holds exactly one entry: N=1.
+  # Eneo 2.3 counted from the right differently (N+1). With N=1 the resolved
+  # client address is unchanged, but a release that sets this to 0 falls back
+  # to the socket peer (the Traefik pod IP) for every request.
+  trustedProxyCount: "1"
   # Audit-log export directory. Must live on a volume the tmp-cleanup CronJob
   # never deletes: the shared-tmp cleanup removes top-level directories older
   # than 48h, which deletes /tmp/exports (the image default) and breaks audit
@@ -516,12 +545,6 @@ secrets:
   sharepointClientId: ""
   sharepointClientSecret: ""
   sharepointWebhookClientState: ""
-
-  # Legacy auth (deprecated)
-  mobilityguardDiscoveryEndpoint: ""
-  mobilityguardClientId: ""
-  mobilityguardClientSecret: ""
-  mobilityguardTenantId: ""
 
 imagePullSecrets: []
 nameOverride: ""

@@ -75,6 +75,72 @@ config:
 
 Plain-HTTP endpoints are not supported by this chart.
 
+### Upgrading to Eneo 2.4
+
+Eneo 2.4 changes what the operator has to provide. The chart handles the
+mechanical parts; the rest is a checklist.
+
+**MobilityGuard is gone.** 2.4 removed the `mobilityguard_*` settings and
+replaced them with the `OIDC_*` names. The backend refuses to start while a
+`MOBILITYGUARD_*` variable is set without its `OIDC_*` replacement
+(`removed_env.check_removed_variables` calls `sys.exit(1)`), so the chart no
+longer renders those keys. A release that still has them in
+`<release>-secrets` keeps them until the next upgrade rewrites the secret —
+remove them there if the release still uses MobilityGuard.
+
+**`TRUSTED_PROXY_COUNT` is now set.** 2.4 resolves the client address from
+the N-th `X-Forwarded-For` entry from the right, where 2.3 counted from
+N+1. The chart sets `config.trustedProxyCount` to `1`, which is correct for
+the chart's own ingress: Traefik is the only proxy in front of the backend
+and it replaces the incoming header, so the header holds exactly one entry.
+Raise it only if another proxy (a load balancer in front of Traefik) appends
+to the header as well — never higher than the real proxy count, or the
+backend trusts a client-supplied address. With the value left at `0` the
+backend falls back to the socket peer (the Traefik pod IP) for every
+request, which puts every client in one bucket for the per-IP rate limits
+and records the proxy IP in the audit log.
+
+**`UPLOAD_TMP_DIR` must be on a local filesystem.** 2.4 keeps each process's
+working files in `eneo-scratch/proc-<id>` under `UPLOAD_TMP_DIR` and takes
+an exclusive `flock` on a lock file there to tell live directories from
+abandoned ones. Upstream states that a directory shared between hosts over a
+network filesystem is not supported. The chart therefore mounts a node-local
+`emptyDir` over `/tmp/eneo-scratch` on the backend and the worker, while the
+shared-tmp PVC stays mounted at `/tmp` for `job-staging/` — the backend
+writes a staged upload there and the worker reads it, so it has to stay
+shared. Size the local directory with `backend.scratchSizeLimit` and
+`worker.scratchSizeLimit` (10 GiB by default).
+
+**Question logs are emptied and audit rows lose their names.** Migration
+`202611090600` clears every stored question log and deletes logs nothing
+references; `202611091000` removes the file names from audit rows. Export
+the audit log *before* upgrading if you still need those names.
+
+**Plan for downtime.** Migration `202611091200` rewrites every `sessions`
+row under a lock, and several migrations build indexes concurrently. The
+backend's `init-db` container runs the migrations on startup, so the upgrade
+takes as long as the migration set. If `init-db` is interrupted, run it
+again.
+
+**Object storage must not keep versions.** 2.4 refuses to start the backend
+and the worker unless the bucket grants `GetBucketVersioning`,
+`GetBucketObjectLockConfiguration` and `ListBucketVersions`, versioning was
+never enabled (not even suspended) and Object Lock is off. A bucket that
+keeps versions raises `ObjectStoreKeepsVersionsError`. Deployments without
+an object-storage connection are unaffected.
+
+**New optional settings**, all off by default and not set by the chart:
+`BROWSER_SESSION_ENABLED`, `BROWSER_SESSION_MAX_AGE` (must be at least
+`JWT_EXPIRY_TIME`) and `WEB_APP_ENABLED` (needs `BROWSER_SESSION_ENABLED`).
+The chart sets `DEFAULT_TIMEZONE` from `global.timeZone`, the same value it
+already passes as the `TZ` env, so the model's notion of "today" follows the
+container's clock.
+
+**`FEDERATION_PER_TENANT_ENABLED` is deprecated.** The chart now renders
+only `FEDERATION_ENABLED`; both names are read by 2.3 and 2.4, and 2.4 logs
+a deprecation warning for the old one. The value comes from the same
+`config.federationPerTenantEnabled` setting, so the behaviour is unchanged.
+
 ### Upgrading to a new major/minor version (2.2 → 2.3, 2.3 → 3.0, ...)
 
 Before bumping `appVersion` across a minor or major boundary, read the

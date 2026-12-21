@@ -72,6 +72,8 @@ spec:
           mountPath: /app/data
         - name: tmp
           mountPath: /tmp
+        - name: scratch
+          mountPath: /tmp/eneo-scratch
         {{- include "eneo.objectContentCa.volumeMount" . | nindent 8 }}
         {{- with .Values.celeryWorker.resources }}
         resources:
@@ -84,6 +86,12 @@ spec:
       - name: tmp
         persistentVolumeClaim:
           claimName: {{ include "eneo.fullname" . }}-shared-tmp
+      # Eneo 2.4 flocks a lock file in /tmp/eneo-scratch to tell live
+      # directories from abandoned ones, and upstream requires a local
+      # filesystem for that lock. See backend-deployment.yaml.
+      - name: scratch
+        emptyDir:
+          sizeLimit: {{ .Values.celeryWorker.scratchSizeLimit }}
       - name: gdm-files
         configMap:
           name: {{ include "eneo.fullname" . }}-files
