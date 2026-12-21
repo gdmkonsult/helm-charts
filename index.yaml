@@ -6830,6 +6830,26 @@ entries:
     version: 0.1.0
   switchyard:
   - apiVersion: v2
+    appVersion: 0.5.0
+    created: "2026-12-21T09:32:40.709853539Z"
+    description: A Helm chart for NVIDIA NeMo Switchyard dynamic model routing proxy
+    digest: d207760aa2a3f5265db640d17d62ac299e2f03329e58478ee42a0b74b0d4d3e6
+    keywords:
+    - switchyard
+    - llm
+    - proxy
+    - router
+    - ai
+    - openai
+    - anthropic
+    maintainers:
+    - name: GDM
+    name: switchyard
+    type: application
+    urls:
+    - https://github.com/gdmkonsult/helm-charts/releases/download/switchyard-0.1.10/switchyard-0.1.10.tgz
+    version: 0.1.10
+  - apiVersion: v2
     appVersion: 0.4.0
     created: "2026-12-03T14:20:20.205365863Z"
     description: A Helm chart for NVIDIA NeMo Switchyard dynamic model routing proxy
@@ -7009,4 +7029,4 @@ entries:
     urls:
     - https://github.com/gdmkonsult/helm-charts/releases/download/switchyard-0.1.0/switchyard-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-21T06:25:28.330558226Z"
+generated: "2026-12-21T09:32:40.710220662Z"
